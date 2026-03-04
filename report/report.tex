@@ -1,0 +1,150 @@
+\documentclass{article}
+
+\usepackage[utf8]{inputenc}
+
+\usepackage{basic} % thank you Brian Jones for the template
+\setterm{Winter}
+\setclass{CSC 490}
+
+\usepackage{minted}
+
+
+
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{font=small,labelfont=bf}
+
+\usepackage{braket}
+
+\usepackage{float}
+\usepackage{subcaption}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algnewcommand{\Let}{\State \textbf{let}\ }
+\algnewcommand{\Set}{\State \textbf{set}\ }
+
+
+
+\begin{document}
+
+\createtitle{Lab 5 Report}{C.J. DuHamel}
+
+\section{Grover's Algorithm}
+In this lab, I implemented Grover's algorithm for a 4-qubit system. This section will feature an explanation of the algorithm, and some short derivations motivating the algorithms steps. 
+
+\subsection{The Reflection Operator}
+Quantum algorithms (and Quantum Mechanics in general) are often described in terms of reflections, rotations, and other operations in the state space (Hilbert space) of the system. In Grover's algorithm, we use two reflections: one about the solution basis, and one about the average amplitude of the state (initially starts as the uniform superposition). First, we will discuss the generalized reflection operator and its application in quantum algorithms.
+
+The reflection operator about any normalized state $\ket{\psi}$ can be defined as:
+\[R_{\psi} = 2\ket{\psi}\bra{\psi} - I
+\]
+This operator reflects any state across the hyperplane orthogonal to $\ket{\psi}$. This, however, is difficult to implement computationally due to the need to construct the projector $\ket{\psi}\bra{\psi}$ (the outer product of the state $\ket{\psi}$ and itself). Thus, we utilize available quantum gates to construct the reflection operator.
+
+\subsection{The Oracle}
+The oracle is the first key component of Grover's algorithm and is the first reflection operator. The oracle is a unitary operator (an operator that preserves the norm of the state) that marks the solution state by applying a phase flip (multiplying the amplitude of the solution state by -1). To implement the oracle, we can deconstruct the reflection operator for the oracle into a sequence of quantum gates.
+
+Our first step is to express the reflection operator for the oracle as:
+\begin{align*}
+O &= 2\ket{w}\bra{w} - I \\
+&= I - 2\ket{w}\bra{w}
+\end{align*}
+Where $\ket{w}$ is the solution state. The second line is just a rearrangement of the first line, and it is easier to implement computationally. The operator $I - 2\ket{w}\bra{w}$ can be implemented by applying a multi-controlled Z gate (phase flip). Remember, though, that the multi-controlled Z gate only works if we are marking the $\ket{11...1}$ state. Thus, we must have some way of targeting the correct state. To do this, we can apply a modified X gate, call it $X_\omega$, that flips bits in indices where the solution state has a 0, this will cause the solution state to be flipped to the $\ket{11...1}$ state, and thus the multi-controlled Z gate will mark the correct state. We now express the oracle as:
+\begin{align*}
+    O &= X_\omega (I - 2\ket{1^n}\bra{1^n}) X_\omega 
+\end{align*}
+Finally, since there is no available controlled Z gate, we can decompose the multi-controlled Z (phase flip) gate into a multi-controlled X gate, by changing basis of the target qubit with a modified Hadamard gate, such that it only affects the target cubit. Thus, we can express the oracle as:
+\begin{align*}
+O &= X_\omega (I^{\otimes n - 1} \otimes H) MCX (I^{\otimes n - 1} \otimes H) X_\omega 
+\end{align*}
+Where $MCX$ is the multi-controlled X gate, and $(I^{\otimes n - 1} \otimes H)$ is the modified Hadamard gate that only affects the target qubit. This modified multicontrolled X gate allows us to flip the phase of the solution state, rather than flipping the state itself, which is what we want for the oracle.
+
+\subsection{The Diffusion Operator}
+The Diffusion Operator is the second key component of Grover's algorithm and is one of the aforementioned reflections. The diffusion operator is also a unitary operator that increases the amplitude of the solution state by reflecting once more about the uniform superposition state. To implement the diffusion operator, we can deconstruct the reflection operator into a sequence of quantum gates as is with the oracle. The first step utilizes the fact that $\ket{\psi} = H^{\otimes n} \ket{0}$, where $H$ is the Hadamard gate, $n$ is the number of qubits, and $\ket{\psi} $ is the uniform superposition state that we are reflecting about. Thus, we can express the reflection operator as:
+\begin{align*}
+D &= 2\ket{\psi}\bra{\psi} - I \\
+&= 2H^{\otimes n} \ket{0}\bra{0} H^{\otimes n} - I \\
+&= H^{\otimes n} (2\ket{0}\bra{0} - I) H^{\otimes n}
+\end{align*}
+
+
+Looking at the result, we can see the two Hadamard gates on either side of the operator. The middle operator, $2\ket{0}\bra{0} - I$, is a reflection about the $\ket{0}$ state. However, we would like to use a multi-controlled Z gate to implement this reflection, but this only works if we are reflecting about the $\ket{11...1}$ state. To fix this, we can apply X gates to flip the $\ket{0^n}$ state to the $\ket{11...1}$ state. Thus, we can express the diffusion operator as:
+\begin{align*}
+D &= H^{\otimes n} X^{\otimes n} (2\ket{1^n}\bra{1^n} - I) X^{\otimes n} H^{\otimes n}
+\end{align*} 
+
+The last step is nearly identical to the oracle, we can decompose the multi-controlled Z (phase flip) gate into a multi-controlled X gate, by changing basis of the target qubit with a modified Hadamard gate, such that it only affects the target cubit. Thus, we can express the diffusion operator as:
+\begin{align*}
+D &= H^{\otimes n} X^{\otimes n} (I^{\otimes n - 1} \otimes H) MCX (I^{\otimes n - 1} \otimes H) X^{\otimes n} H^{\otimes n}
+\end{align*}
+Where $MCX$ is the multi-controlled X gate, and $(I^{\otimes n - 1} \otimes H)$ is the modified Hadamard gate that only affects the target qubit.
+
+\subsection{Implementing Grover's Algorithm}
+To implement Grover's algorithm, we will take advantage of the fact that two reflections about two different states is equivalent to a rotation in the state space. We can quantify this rotation by looking at the angle between the uniform superposition state and the state perpendicular to the solution state. We can derive this angle easily by taking the dot product of the uniform superposition state and the solution state. This gives us $1/\sqrt{N}$, since the solution state is 0 everywhere except for one index, where it is 1, and the uniform superposition state is $1/\sqrt{N}$ everywhere. This value is equal to $\cos(\theta)$, where $\theta$ is the angle between the two states. However, we are more interested in the angle between the uniform superposition state and the state perpendicular to the solution state, which conveniently is has the property that $\sin(\theta) = 1/\sqrt{N}$. And since sine for small values of $\theta$ is approximately equal to $\theta$, we can say that $\theta \approx 1/\sqrt{N}$. Finally, we use the property that two reflection about two different states is equivalent to a rotation by $2\theta$, which gives us the distance that one iteration of Grover's algorithm moves us towards the solution state. Thus, we can say that we need to apply Grover's algorithm approximately
+
+\[\frac{\pi / 2}{2\theta} = \frac{\pi}{4\sqrt{N}}\] 
+
+times to get close to the solution state, which is a quadratic speedup over classical algorithms that require $O(N)$ time.
+
+Finally, we can put together Grover's algorithm by applying the oracle and diffusion operator the appropriate number of times. The algorithm is defined in Algorithm \ref{alg:grover}.
+
+\begin{algorithm}
+\caption{Grover's Algorithm}
+\label{alg:grover}
+\begin{algorithmic}[1]
+    \While{true}
+        \Let $\ket{\psi} = H^{\otimes n} \ket{0}$ \Comment{Initialize the state to the uniform superposition state}
+        \Let $\ket{\omega}$ be the solution state
+        \Let $k = \lceil{\frac{\pi}{4\sqrt{N}}}\rceil$ \Comment{Number of iterations}
+        \For{all iterations}
+            \State Apply the oracle: $\ket{\psi} \gets O\ket{\psi}$
+            \State Apply the diffusion operator: $\ket{\psi} \gets D\ket{\psi}$
+        \EndFor
+        \State Measure $\ket{\psi}$ to get the solution state $\ket{\omega}$ with high probability
+        \If{the measurement is correct}
+            \State \textbf{break}
+        \EndIf
+    \EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+Since Grover's algorithm isn't guarenteed to find the solution state, we may need to run the algorithm multiple times to get the correct solution. However, the probability of getting the incorrect solution becomes incredibly small with repeated runs, so we can still consider Grover's algorithm to be $O(\sqrt{N})$.
+    
+\section{Results}
+Running the code in \texttt{grover4q.py} with the key \texttt{"1100"} gives us the following results:
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.45\textwidth}
+        \includegraphics[width=\textwidth]{figures/grover_result.png}
+        \caption{Key = "1100"}
+        \label{fig:grover_result1}
+    \end{subfigure}
+    \begin{subfigure}{0.45\textwidth}
+        \includegraphics[width=\textwidth]{figures/grover_result2.png}
+        \caption{Key = "0100"}
+        \label{fig:grover_result2}
+    \end{subfigure}
+    \caption{Histograms of the results from running Grover's algorithm on a 4-qubit system 1000 times for each key. The solution state in Figure \ref{fig:grover_result1} is $\ket{1100}$, which is the state with the highest probability. The other states, even after the calculated number of iterations, still have a non-zero probability of being measured, but this happens $<5\%$ of the time. The same follows for Figure \ref{fig:grover_result2}, where the solution state is $\ket{0100}$.}
+\end{figure}
+
+\section{Reflection Question}
+\textbf{What would prevent Grover’s algorithm from being useful in real-world scenarios
+with large databases?}
+
+A major limiting issue with modern quantum computers is the number of qubits required to search a given search space. For extremely large databases, there would need to be a state for each entry in the database, which would require a very large number of qubits. As the number of qubits increases, the system becomes more susceptible to noise and error, which leads to a decrease in computational efficiency. This, combined with the number of iterations required scaling with the number of basis states makes Grover's algorithm less practical for increasingly large databases.
+
+\section{IBM Quantum Hardware}
+The code at the end of \texttt{grover4q.py} sets up the circuit for execution on IBM's quantum hardware. The code compiles the circuit for the specific backend, and then executes the circuit on the backend. The results are then retrieved and printed as a histogram, which can be seen in Figure \ref{fig:quantum_result}. The results show that the solution state is still the most likely state to be measured, but the probability has decreased signficantly.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/quantum_hardware_result.png}
+    \caption{Histogram of the results from running Grover's algorithm on IBM's quantum hardware. The solution state is still the most likely state to be measured, but the probability has decreased significantly due to noise and error in the quantum hardware.}
+    \label{fig:quantum_result}
+\end{figure}
+
+
+
+\end{document}
